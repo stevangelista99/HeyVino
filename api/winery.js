@@ -30,7 +30,7 @@ const LEGACY_SLUGS = {
 
 // Wineries deliberately removed from the site. These answer 410 Gone
 // (instead of 404) so search engines drop the URL for good.
-const GONE_SLUGS = new Set(['millesima', 'corra', 'rye-brook-wine-spirit-shop']);
+const GONE_SLUGS = new Set(['millesima', 'corra', 'rye-brook-wine-spirit-shop', 'wine-insiders']);
 
 const COUNTRY_CODES = { us:'USA', usa:'USA', it:'Italy', fr:'France', es:'Spain', au:'Australia', nz:'New Zealand', ar:'Argentina', de:'Germany', gb:'UK', uk:'UK' };
 function normalizeCountry(c) { return COUNTRY_CODES[(c||'').toLowerCase()] || c || 'USA'; }

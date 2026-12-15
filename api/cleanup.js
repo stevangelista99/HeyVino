@@ -5,9 +5,8 @@ const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY
 // of expiry_date. Wine Insiders sends frequent rotating promos that rarely
 // carry a real expiry_date, so the normal expiry-based cleanup below never
 // catches them — this is a second, independent safety net.
-const MAX_AGE_RULES = [
-  { slug: 'wine-insiders', maxAgeDays: 30 },
-];
+// Wine Insiders was removed from the site on Dec 15, 2026, so its rule is gone.
+const MAX_AGE_RULES = [];
 
 async function deactivateStaleRetailerCodes(slug, maxAgeDays) {
   const { data: winery, error: wErr } = await supabase
