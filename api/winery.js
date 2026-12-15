@@ -26,6 +26,8 @@ const LEGACY_SLUGS = {
   'ghost-block-estate-wines': 'ghost-block',
   'quilt-co': 'quilt-and-co',
   'longmeadow-ranch': 'long-meadow-ranch',
+  'castello-banfi': 'banfi-wines',
+  'fm-wine': 'force-majeure',
 };
 
 // Wineries deliberately removed from the site. These answer 410 Gone
