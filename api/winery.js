@@ -24,7 +24,13 @@ const LEGACY_SLUGS = {
   'alta-colina-vineyard-winery': 'alta-colina',
   'verite-wine': 'verite-wines',
   'ghost-block-estate-wines': 'ghost-block',
+  'quilt-co': 'quilt-and-co',
+  'longmeadow-ranch': 'long-meadow-ranch',
 };
+
+// Wineries deliberately removed from the site. These answer 410 Gone
+// (instead of 404) so search engines drop the URL for good.
+const GONE_SLUGS = new Set(['millesima', 'corra', 'rye-brook-wine-spirit-shop']);
 
 const COUNTRY_CODES = { us:'USA', usa:'USA', it:'Italy', fr:'France', es:'Spain', au:'Australia', nz:'New Zealand', ar:'Argentina', de:'Germany', gb:'UK', uk:'UK' };
 function normalizeCountry(c) { return COUNTRY_CODES[(c||'').toLowerCase()] || c || 'USA'; }
@@ -618,7 +624,7 @@ async function handler(req, res) {
         return res.end();
       }
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
-      return res.status(404).send('<!DOCTYPE html><html><head><title>Winery not found | HeyVino</title><meta name="robots" content="noindex"></head><body style="font-family:sans-serif;text-align:center;padding:4rem"><h1>Winery not found</h1><p><a href="/wineries.html">Browse all wineries</a></p></body></html>');
+      return res.status(GONE_SLUGS.has(slug) ? 410 : 404).send('<!DOCTYPE html><html><head><title>Winery not found | HeyVino</title><meta name="robots" content="noindex"></head><body style="font-family:sans-serif;text-align:center;padding:4rem"><h1>Winery not found</h1><p><a href="/wineries.html">Browse all wineries</a></p></body></html>');
     }
 
     const description = (wineryData[0] || {}).description || '';
