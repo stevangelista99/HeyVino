@@ -147,7 +147,9 @@ function cardHTML(c) {
     '  <div class="card-body">',
     c.logo_url ? `    <div class="card-logo"><img src="${esc(c.logo_url)}" alt="${esc(c.winery)} logo" loading="lazy" onload="if(this.naturalWidth/this.naturalHeight<1.5)this.classList.add('sq')" onerror="this.parentNode.remove()"></div>` : '',
     '    <div class="card-head">',
-    c.logo_url ? '' : `      <div class="winery-avatar">${esc(initials)}</div>`,
+    c.logo_url ? '' : (c.winery_logo
+      ? `      <div class="winery-avatar has-logo${c.winery_logo_dark ? ' dark' : ''}" data-i="${esc(initials)}"><img src="${esc(c.winery_logo)}" alt="${esc(c.winery)} logo" loading="lazy" onerror="var p=this.parentNode;p.className='winery-avatar';p.textContent=p.dataset.i"></div>`
+      : `      <div class="winery-avatar">${esc(initials)}</div>`),
     `      <div><div class="winery-name">${esc(c.winery)}${partnerBadge}</div><div class="winery-region">${regionStr}</div></div>`,
     '    </div>',
     `    <span class="badge ${badgeClass(c.type)}">${esc(c.varietal)}</span>`,
@@ -355,6 +357,9 @@ src="https://www.facebook.com/tr?id=1011473105358234&ev=PageView&noscript=1"
   .card-body { padding: 0.75rem; }
   .card-head { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 0.7rem; }
   .winery-avatar { width: 44px; height: 44px; border-radius: 5px; border: 1px solid var(--stone); background: var(--cream); display: flex; align-items: center; justify-content: center; font-family: 'Playfair Display', serif; font-size: 1rem; color: var(--wine); font-weight: 700; flex-shrink: 0; }
+  .winery-avatar.has-logo { width: 88px; height: 44px; padding: 4px; box-sizing: border-box; background: #fff; overflow: hidden; }
+  .winery-avatar.has-logo.dark { background: #4A1B2E; border-color: #4A1B2E; }
+  .winery-avatar.has-logo img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; }
   /* Partner logo band on featured partnership tiles (promo_codes.logo_url) */
   .card-logo { display: flex; align-items: center; justify-content: center; height: 92px; margin: -0.75rem -0.75rem 0.75rem; padding: 26px 14px 8px; background: var(--white); border-bottom: 1px solid var(--stone); }
   .card-logo img { max-height: 56px; max-width: 100%; width: auto; height: auto; object-fit: contain; display: block; }
@@ -596,7 +601,7 @@ async function handler(req, res) {
   try {
     // Sequential, not parallel: the promo_codes lookup needs the winery's id,
     // which only exists once the wineries row comes back.
-    const wineryRes = await fetch(SUPABASE_URL + '/rest/v1/wineries?select=id,name,description,website_url,region,related_slugs,affiliate_url,affiliate_network&slug=eq.' + encodeURIComponent(slug) + '&is_active=eq.true&limit=1', { headers });
+    const wineryRes = await fetch(SUPABASE_URL + '/rest/v1/wineries?select=id,name,description,website_url,region,related_slugs,affiliate_url,affiliate_network,logo_url,logo_bg&slug=eq.' + encodeURIComponent(slug) + '&is_active=eq.true&limit=1', { headers });
     const wineryData = wineryRes.ok ? await wineryRes.json() : [];
     const wineryId = (wineryData[0] || {}).id;
 
@@ -632,6 +637,8 @@ async function handler(req, res) {
     const description = (wineryData[0] || {}).description || '';
     const wineryWebsiteUrl = (wineryData[0] || {}).website_url || '';
     const wineryAffiliateUrl = (wineryData[0] || {}).affiliate_url || '';
+    const wineryLogo = safeLogoUrl((wineryData[0] || {}).logo_url);
+    const wineryLogoDark = (wineryData[0] || {}).logo_bg === 'maroon';
     const wineryRegion = (wineryData[0] || {}).region || (promoData[0] || {}).region || '';
     const displayName = (wineryData[0] || {}).name
       || (promoData.length > 0 ? promoData[0].winery_name : searchName.replace(/\b\w/g, c => c.toUpperCase()));
@@ -668,6 +675,8 @@ async function handler(req, res) {
       expiry:      row.expiry_date     || row.expiry     || '',
       featured:    row.is_featured     || false,
       logo_url: safeLogoUrl(row.logo_url),
+      winery_logo: wineryLogo,
+      winery_logo_dark: wineryLogoDark,
       website_url: row.website_url     || '',
       affiliate_url: wineryAffiliateUrl,
       id:          row.id              || '',
