@@ -140,16 +140,17 @@ function cardHTML(c) {
   const outbound = outboundLink(c.affiliate_url, c.website_url);
   const siteLink = outbound ? outbound.href : '';
   const partnerBadge = c.affiliate_url ? ' <span class="partner-badge">Partner</span>' : '';
+  // Partner logo (promo_codes.logo_url) wins; otherwise the winery's own logo (wineries.logo_url), on maroon when logo_bg says so.
+  const logoSrc = c.logo_url || c.winery_logo;
+  const logoDark = !c.logo_url && c.winery_logo_dark;
   return [
     `<div class="card${c.featured ? ' featured' : ''}">`,
     `  <div class="card-accent ${accentClass(c.type)}"></div>`,
     c.featured ? '  <div class="featured-tag">⭐ Featured</div>' : '',
     '  <div class="card-body">',
-    c.logo_url ? `    <div class="card-logo"><img src="${esc(c.logo_url)}" alt="${esc(c.winery)} logo" loading="lazy" onload="if(this.naturalWidth/this.naturalHeight<1.5)this.classList.add('sq')" onerror="this.parentNode.remove()"></div>` : '',
+    logoSrc ? `    <div class="card-logo${logoDark ? ' dark' : ''}"><img src="${esc(logoSrc)}" alt="${esc(c.winery)} logo" loading="lazy" onload="if(this.naturalWidth/this.naturalHeight<1.5)this.classList.add('sq')" onerror="var h=this.parentNode.nextElementSibling,a=h&&h.querySelector('.winery-avatar');if(a)a.style.display='';this.parentNode.remove()"></div>` : '',
     '    <div class="card-head">',
-    c.logo_url ? '' : (c.winery_logo
-      ? `      <div class="winery-avatar has-logo${c.winery_logo_dark ? ' dark' : ''}" data-i="${esc(initials)}"><img src="${esc(c.winery_logo)}" alt="${esc(c.winery)} logo" loading="lazy" onerror="var p=this.parentNode;p.className='winery-avatar';p.textContent=p.dataset.i"></div>`
-      : `      <div class="winery-avatar">${esc(initials)}</div>`),
+    `      <div class="winery-avatar"${logoSrc ? ' style="display:none"' : ''}>${esc(initials)}</div>`,
     `      <div><div class="winery-name">${esc(c.winery)}${partnerBadge}</div><div class="winery-region">${regionStr}</div></div>`,
     '    </div>',
     `    <span class="badge ${badgeClass(c.type)}">${esc(c.varietal)}</span>`,
@@ -357,9 +358,10 @@ src="https://www.facebook.com/tr?id=1011473105358234&ev=PageView&noscript=1"
   .card-body { padding: 0.75rem; }
   .card-head { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 0.7rem; }
   .winery-avatar { width: 44px; height: 44px; border-radius: 5px; border: 1px solid var(--stone); background: var(--cream); display: flex; align-items: center; justify-content: center; font-family: 'Playfair Display', serif; font-size: 1rem; color: var(--wine); font-weight: 700; flex-shrink: 0; }
-  .winery-avatar.has-logo { width: 88px; height: 44px; padding: 4px; box-sizing: border-box; background: #fff; overflow: hidden; }
-  .winery-avatar.has-logo.dark { background: #4A1B2E; border-color: #4A1B2E; }
-  .winery-avatar.has-logo img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; }
+  /* Winery logo band (wineries.logo_url): same band as partner tiles, shorter top padding when there is no Featured tag */
+  .card:not(.featured) .card-logo { padding-top: 12px; height: 82px; }
+  .card:not(.featured) .card-logo:has(img.sq) { height: 108px; }
+  .card-logo.dark { background: #4A1B2E; border-bottom-color: #4A1B2E; }
   /* Partner logo band on featured partnership tiles (promo_codes.logo_url) */
   .card-logo { display: flex; align-items: center; justify-content: center; height: 92px; margin: -0.75rem -0.75rem 0.75rem; padding: 26px 14px 8px; background: var(--white); border-bottom: 1px solid var(--stone); }
   .card-logo img { max-height: 56px; max-width: 100%; width: auto; height: auto; object-fit: contain; display: block; }
