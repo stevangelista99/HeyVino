@@ -13,6 +13,10 @@
 //                --limit 5               first N only (quick test)
 //                --exe <path-to-chrome>  use an installed Chrome instead of Playwright's
 //                --retry-load-errors     only redo wineries whose page failed to load last time
+//                --slugs-file <file>     only the wineries listed in this file (one slug per line)
+//                --candidates <file>     JSON {slug: [url, url, ...]} of website addresses to try in order
+//                                        (for wineries whose saved address is dead or has moved)
+//                --headed                show the Chrome window (gets past more bot checks)
 
 const fs = require('fs');
 const path = require('path');
@@ -40,6 +44,9 @@ const ONLY = argVal('--only') ? new Set(argVal('--only').split(',').map(s => s.t
 const LIMIT = argVal('--limit') ? parseInt(argVal('--limit'), 10) : null;
 const EXE = argVal('--exe');
 const RETRY_LOAD = args.includes('--retry-load-errors');
+const SLUGS_FILE = argVal('--slugs-file');
+const CANDIDATES = argVal('--candidates');
+const HEADED = args.includes('--headed');
 const PAGES = 3;
 
 // ---------- image processing (same rules as collect-logos.js) ----------
@@ -99,10 +106,13 @@ function findCandidatesInPage() {
   };
   const O = location.origin, out = [];
   let n = 0;
+  const docH = document.documentElement.scrollHeight;
   for (const el of document.querySelectorAll('img,svg,a[class*=logo],div[class*=logo],span[class*=logo],h1 a')) {
     if (el.tagName.toLowerCase() === 'svg' && el.parentElement && el.parentElement.closest('svg')) continue;
     const r = el.getBoundingClientRect();
-    if (r.width < 30 || r.height < 12 || r.top > 450 || r.bottom <= 0) continue;
+    const inFooter = !!el.closest('footer,[class*=footer],[id*=footer]');
+    if (r.width < 30 || r.height < 12) continue;
+    if (!inFooter && (r.top > 450 || r.bottom <= 0)) continue;
     const cs = getComputedStyle(el);
     if (cs.visibility === 'hidden' || cs.display === 'none' || parseFloat(cs.opacity) === 0) continue;
     const h = hay(el);
@@ -112,7 +122,8 @@ function findCandidatesInPage() {
     if (el.closest(`a[href="/"],a[href="${O}/"],a[href="${O}"],a[href="./"],a[href="index.html"]`)) s += 25;
     if (/hero|banner|slide|carousel|bottle|award|medal|social|facebook|instagram|cart|search|menu|hamburger|close|arrow|chevron|badge|cookie|payment|certif|sustainab/.test(h)) s -= 40;
     if (r.width > 700 || r.height > 260) s -= 40;
-    s -= Math.max(0, (r.top - 150) / 10);
+    if (inFooter) s -= 10; else s -= Math.max(0, (r.top - 150) / 10);
+    if (!inFooter && r.top < 160 && el.closest('a[href]') && /^https?:\/\/[^/]+\/?([?#].*)?$/.test(el.closest('a[href]').href) && el.closest('a[href]').href.startsWith(O)) s += 20;
     let src = null, kind = null;
     const tag = el.tagName.toLowerCase();
     if (tag === 'img') { src = el.currentSrc || el.src; kind = 'img'; }
@@ -134,25 +145,80 @@ async function collectOne(context, w, prevSource) {
   const rec = { id: w.id, slug: w.slug, name: w.name, website_url: w.website_url, status: 'failed', method: null, source_url: null, width: null, height: null, flags: [], error: null, header: null };
   const page = await context.newPage();
   try {
-    try {
-      await page.goto(w.website_url, { waitUntil: 'domcontentloaded', timeout: 30000 });
-    } catch (e) {
-      rec.error = 'page load: ' + e.message.split('\n')[0];
+    // try each candidate address (plus www / no-www and https variants) until one loads
+    const tries = [];
+    for (const u of (w.candidates && w.candidates.length ? w.candidates : [w.website_url])) {
+      tries.push(u);
+      try {
+        const x = new URL(u);
+        const alt = new URL(u); alt.hostname = x.hostname.startsWith('www.') ? x.hostname.slice(4) : 'www.' + x.hostname;
+        tries.push(alt.href);
+        if (x.protocol === 'http:') { const h = new URL(u); h.protocol = 'https:'; tries.push(h.href); }
+      } catch { /* bad url */ }
+    }
+    let loaded = false;
+    for (const u of [...new Set(tries)]) {
+      try {
+        const resp = await page.goto(u, { waitUntil: 'domcontentloaded', timeout: 30000 });
+        if (resp && resp.status() >= 500) { rec.error = `page load: HTTP ${resp.status()} at ${u}`; continue; }
+        loaded = true; rec.loaded_url = page.url(); break;
+      } catch (e) {
+        rec.error = 'page load: ' + e.message.split('\n')[0];
+        // a failed load leaves Chrome's error page navigating; settle on a blank page before the next try
+        await page.waitForTimeout(800);
+        await page.goto('about:blank').catch(() => {});
+      }
+    }
+    if (!loaded) return rec;
+    await page.waitForTimeout(3500);
+
+    // bot checks ("Just a moment", "Performing security verification"): give them time to clear
+    for (let i = 0; i < 6; i++) {
+      const t = ((await page.title().catch(() => '')) + ' ' + (await page.evaluate(() => (document.body ? document.body.innerText : '').slice(0, 400)).catch(() => ''))).toLowerCase();
+      if (!/just a moment|security verification|verify you are human|verifying you are|please wait a moment|attention required|checking your browser|verification required/.test(t)) break;
+      await page.waitForTimeout(3000);
+    }
+
+    // parked or for-sale domains
+    const bodyText = (await page.evaluate(() => (document.body ? document.body.innerText : '').slice(0, 2000)).catch(() => '')).toLowerCase();
+    if (/buy this domain|domain (is|may be) for sale|is parked free|this domain is for sale|get this domain|related searches|site not available|web server is returning an unknown error/.test(bodyText)) {
+      rec.error = 'parked, for-sale or broken site';
+      try { await page.screenshot({ path: path.join(HEAD_DIR, `${w.slug}.jpg`), type: 'jpeg', quality: 70, clip: { x: 0, y: 0, width: 1366, height: 260 } }); rec.header = `headers/${w.slug}.jpg`; } catch {}
       return rec;
     }
-    await page.waitForTimeout(3500);
+
+    // age gates: click the "yes / I am 21 / enter" button if there is one
+    try {
+      const gate = page.locator('button, a, input[type=button], input[type=submit], [role=button]').filter({ hasText: /^\s*(yes|yes[,!.]? i am|i am( over)? 21|i'?m( over)? 21|i am of legal|over 21|21\+|enter( site| the site)?|affirm|confirm|i agree)\b/i });
+      if (await gate.count()) { await gate.first().click({ timeout: 3000 }); await page.waitForTimeout(1500); }
+    } catch { /* no age gate */ }
+
+    // let lazy-loaded footer logos load
+    try { await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight)); await page.waitForTimeout(1500); await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(800); } catch {}
     try {
       await page.screenshot({ path: path.join(HEAD_DIR, `${w.slug}.jpg`), type: 'jpeg', quality: 70, clip: { x: 0, y: 0, width: 1366, height: 260 } });
       rec.header = `headers/${w.slug}.jpg`;
     } catch { /* screenshot is only a review aid */ }
 
     const cands = await page.evaluate(findCandidatesInPage);
+    // last resort: the site's large app icon (square mark), if it has one
+    const icon = await page.evaluate(() => {
+      let best = null, bestSize = 0;
+      for (const l of document.querySelectorAll('link[rel~="apple-touch-icon"],link[rel="apple-touch-icon-precomposed"],link[rel~="icon"]')) {
+        const size = Math.max(0, ...((l.getAttribute('sizes') || '').split(/\s+/).map(x => parseInt(x, 10) || 0)));
+        const isSvg = /\.svg(\?|$)/i.test(l.href) || (l.type || '').includes('svg');
+        const score = isSvg ? 999 : (/apple-touch/.test(l.rel) ? Math.max(size, 180) : size);
+        if (score >= 120 && score > bestSize && !/\.ico(\?|$)/i.test(l.href)) { best = l.href; bestSize = score; }
+      }
+      return best;
+    }).catch(() => null);
+    if (icon) cands.push({ n: -1, s: 0, kind: 'icon', src: icon, svg: null });
     if (!cands.length) { rec.error = 'no logo-like element in the page header'; return rec; }
 
     let light = null, photo = null;
     const errs = [];
     for (const c of cands) {
-      if (prevSource && c.src && c.src === prevSource) { errs.push('same image as the rejected one'); continue; }
+      if (c.src && prevSource.includes(c.src)) { errs.push('same image as the rejected one'); continue; }
       let result = null;
       try {
         let buf = null, isSvg = false;
@@ -177,6 +243,7 @@ async function collectOne(context, w, prevSource) {
           try { result = { c, img: await processImage(buf, isSvg), method: 'browser-' + c.kind }; }
           catch (e) { errs.push(`${c.kind}: ${e.message}`); }
         }
+        if (!result && c.n < 0) throw new Error('icon download failed');
         if (!result) {
           // fall back to a screenshot of the element as it renders on the page
           const shot = await page.locator(`[data-hv-cand="${c.n}"]`).first().screenshot({ omitBackground: true, timeout: 10000 });
@@ -219,12 +286,14 @@ async function main() {
 
   let todo = Object.values(manifest).filter(r => r.status !== 'ok' || rejected.has(r.slug));
   if (ONLY) todo = Object.values(manifest).filter(r => ONLY.has(r.slug));
+  if (SLUGS_FILE) { const want = new Set(fs.readFileSync(SLUGS_FILE, 'utf8').split(/\s+/).filter(Boolean)); todo = Object.values(manifest).filter(r => want.has(r.slug)); }
+  if (CANDIDATES) { const cand = JSON.parse(fs.readFileSync(CANDIDATES, 'utf8')); todo = todo.map(r => cand[r.slug] ? { ...r, candidates: cand[r.slug] } : r); }
   if (RETRY_LOAD) todo = todo.filter(r => bm[r.slug] && bm[r.slug].status !== 'ok' && /^page load/.test(bm[r.slug].error || '') && !/ERR_NAME_NOT_RESOLVED/.test(bm[r.slug].error || ''));
   if (LIMIT) todo = todo.slice(0, LIMIT);
   console.log(`Browser pass for ${todo.length} wineries...`);
 
   // real Chrome user agent, and HTTP/1.1 only: many sites dropped HTTP/2 connections on the first pass
-  const browser = await chromium.launch({ headless: true, args: ['--disable-http2'], ...(EXE ? { executablePath: EXE } : {}) });
+  const browser = await chromium.launch({ headless: !HEADED, args: ['--disable-http2'], ...(EXE ? { executablePath: EXE } : {}) });
   const context = await browser.newContext({ viewport: { width: 1366, height: 900 }, deviceScaleFactor: 2, ignoreHTTPSErrors: true, locale: 'en-US' });
 
   let done = 0;
@@ -232,7 +301,8 @@ async function main() {
   const worker = async () => {
     while (queue.length) {
       const w = queue.shift();
-      const prevSource = rejected.has(w.slug) ? manifest[w.slug].source_url : null;
+      // images already turned down for this winery, so they aren't picked again
+      const prevSource = [rejected.has(w.slug) ? manifest[w.slug].source_url : null, SLUGS_FILE && bm[w.slug] && bm[w.slug].status === 'ok' ? bm[w.slug].source_url : null].filter(Boolean);
       let rec;
       try { rec = await collectOne(context, w, prevSource); }
       catch (e) { rec = { id: w.id, slug: w.slug, name: w.name, website_url: w.website_url, status: 'failed', flags: [], error: e.message.split('\n')[0] }; }
