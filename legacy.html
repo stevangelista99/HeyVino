@@ -99,6 +99,9 @@ src="https://www.facebook.com/tr?id=1011473105358234&ev=PageView&noscript=1"
   .pagination button:hover:not(:disabled) { border-color: var(--wine); color: var(--wine); }
   .pagination button:disabled { opacity: 0.35; cursor: default; }
   .pagination .page-info { font-size: 0.78rem; color: var(--muted); }
+  .pagination .page-size { margin-left: auto; display: flex; align-items: center; gap: 0.4rem; font-size: 0.78rem; color: var(--muted); }
+  .pagination .page-size select { border: 1.5px solid var(--stone); border-radius: 4px; padding: 5px 8px; font-family: 'DM Sans', sans-serif; font-size: 0.8rem; color: var(--ink); background: var(--white); cursor: pointer; outline: none; }
+  .pagination .page-size select:focus { border-color: var(--gold); }
 
   footer { background: var(--wine-deep); border-top: 1px solid rgba(201,168,76,0.16); padding: 2rem 1rem 1.5rem; margin-top: 1rem; }
   .footer-bottom { max-width: 1400px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem; }
@@ -190,6 +193,15 @@ src="https://www.facebook.com/tr?id=1011473105358234&ev=PageView&noscript=1"
   <button id="prevBtn" disabled>← Previous</button>
   <span class="page-info" id="pageInfo"></span>
   <button id="nextBtn" disabled>Next →</button>
+  <label class="page-size">Show
+    <select id="pageSizeSelect" aria-label="Codes per page">
+      <option value="10">10</option>
+      <option value="25">25</option>
+      <option value="50" selected>50</option>
+      <option value="100">100</option>
+    </select>
+    per page
+  </label>
 </div>
 
 <!-- FOOTER -->
@@ -213,7 +225,7 @@ src="https://www.facebook.com/tr?id=1011473105358234&ev=PageView&noscript=1"
 <script>
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imx6ZWljdXJleGRwbHVkYWx0ZXRmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc5NTY2NTMsImV4cCI6MjA5MzUzMjY1M30.94s0cX_FcJkUAJLT75MOo48ShZ0KZBRQUHVmdfSzf_8';
 
-const PAGE_SIZE = 50;
+let pageSize = 50;
 let allCodes = [];
 let filtered = [];
 let page = 1;
@@ -278,9 +290,9 @@ function formatDate(d) {
 
 function render() {
   const tbody = document.getElementById('tableBody');
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const start = (page - 1) * PAGE_SIZE;
-  const slice = filtered.slice(start, start + PAGE_SIZE);
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const start = (page - 1) * pageSize;
+  const slice = filtered.slice(start, start + pageSize);
 
   document.getElementById('resultCount').textContent = filtered.length ? `${filtered.length} code${filtered.length !== 1 ? 's' : ''}` : '';
   document.getElementById('pageInfo').textContent = filtered.length ? `Page ${page} of ${totalPages}` : '';
@@ -309,8 +321,9 @@ function render() {
 document.getElementById('searchInput').addEventListener('input', applyFilters);
 document.getElementById('varietalFilter').addEventListener('change', applyFilters);
 document.getElementById('prevBtn').addEventListener('click', () => { if (page > 1) { page--; render(); window.scrollTo(0,0); } });
-document.getElementById('nextBtn').addEventListener('click', () => { if (page < Math.ceil(filtered.length / PAGE_SIZE)) { page++; render(); window.scrollTo(0,0); } });
+document.getElementById('nextBtn').addEventListener('click', () => { if (page < Math.ceil(filtered.length / pageSize)) { page++; render(); window.scrollTo(0,0); } });
 
+document.getElementById('pageSizeSelect').addEventListener('change', (e) => { pageSize = parseInt(e.target.value, 10) || 50; page = 1; render(); });
 document.addEventListener('DOMContentLoaded', loadLegacyCodes);
 </script>
 </body>
