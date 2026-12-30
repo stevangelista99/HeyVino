@@ -219,7 +219,7 @@ let filtered = [];
 let page = 1;
 
 async function loadLegacyCodes() {
-  const url = 'https://lzeicurexdpludaltetf.supabase.co/rest/v1/promo_codes?select=winery_name,code,discount_amount,discount_type,description,varietal_type,expiry_date,website_url&is_active=eq.false&order=expiry_date.desc';
+  const url = 'https://lzeicurexdpludaltetf.supabase.co/rest/v1/promo_codes?select=winery_name,code,discount_amount,discount_type,description,varietal_type,expiry_date,website_url&is_active=eq.false&expiry_date=not.is.null&order=expiry_date.desc';
   const headers = {
     'apikey': SUPABASE_ANON_KEY,
     'Authorization': 'Bearer ' + SUPABASE_ANON_KEY
