@@ -568,7 +568,11 @@ function copyAdvertiseEmail() {
   document.getElementById('copyEmailBtn').textContent = 'Copied!';
   setTimeout(function() { document.getElementById('copyEmailBtn').textContent = 'Copy'; }, 2000);
 }
-document.getElementById('advertiseModal').addEventListener('click', function(e) { if (e.target === this) closeAdvertiseModal(); });
+// The modal markup comes after this script, so attach once the page is parsed.
+document.addEventListener('DOMContentLoaded', function () {
+  var m = document.getElementById('advertiseModal');
+  if (m) m.addEventListener('click', function (e) { if (e.target === this) closeAdvertiseModal(); });
+});
 </script>
 
 <div id="advertiseModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:1000;align-items:center;justify-content:center;">
