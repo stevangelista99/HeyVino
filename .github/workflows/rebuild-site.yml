@@ -1,0 +1,96 @@
+name: Rebuild site from live data
+
+on:
+  schedule:
+    # UTC. 05:17 UTC = just after midnight Eastern, so yesterday's expired codes leave the snapshot right away.
+    - cron: '17 1,5,9,13,17,21 * * *'
+  workflow_dispatch: {}
+  repository_dispatch:
+    types: [rebuild-site]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rebuild-site
+  cancel-in-progress: false
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 20
+
+      - name: Set up Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Regenerate sitemap and homepage stats
+        run: node scripts/generate-sitemap.js
+
+      - name: Prerender homepage deals
+        run: node scripts/prerender-homepage.js
+
+      - name: Sanity check before committing
+        run: |
+          old=$(git show HEAD:sitemap.xml | grep -c 'winery.html?slug=' || true)
+          new=$(grep -c 'winery.html?slug=' sitemap.xml || true)
+          cards=$(grep -c 'class="prerender-card"' index.html || true)
+          echo "Winery URLs in sitemap: $old -> $new | prerendered cards: $cards"
+          if [ "$new" -lt 500 ]; then
+            echo "::error::Sitemap has only $new winery URLs (expected 700+). Not publishing."; exit 1
+          fi
+          if [ "$old" -gt 0 ] && [ $(( new * 100 / old )) -lt 90 ]; then
+            echo "::error::Sitemap would drop from $old to $new winery URLs (more than 10%). Not publishing."; exit 1
+          fi
+          if [ "$cards" -lt 10 ]; then
+            echo "::error::Only $cards prerendered deal cards. Not publishing."; exit 1
+          fi
+
+      - name: Show what changed
+        id: diff
+        run: |
+          git status --porcelain
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Nothing changed - no commit, no deploy."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            git --no-pager diff --stat
+            if git status --porcelain sitemap.xml | grep -q .; then
+              echo "sitemap_changed=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "sitemap_changed=false" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+
+      - name: Commit and push
+        if: steps.diff.outputs.changed == 'true'
+        run: |
+          git config user.name  "$(git log -1 --format=%an)"
+          git config user.email "$(git log -1 --format=%ae)"
+          git add index.html sitemap.xml js/newsletter-popup.js
+          git commit -m "Auto rebuild from live data ($(TZ=America/New_York date '+%b %-d %-I:%M %p ET'))"
+          for attempt in 1 2 3; do
+            if git push origin HEAD:main; then exit 0; fi
+            echo "Push rejected (attempt $attempt) - rebasing on latest main"
+            git pull --rebase origin main || { git rebase --abort; exit 1; }
+          done
+          exit 1
+
+      - name: Trigger Vercel deploy hook (optional)
+        if: steps.diff.outputs.changed == 'true' && env.HOOK != ''
+        run: curl -fsS -X POST "$HOOK" > /dev/null && echo "Deploy hook called"
+
+      - name: Ping IndexNow when the sitemap changed
+        if: steps.diff.outputs.sitemap_changed == 'true'
+        continue-on-error: true
+        run: node scripts/ping-indexnow.js

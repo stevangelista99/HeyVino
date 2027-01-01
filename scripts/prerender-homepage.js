@@ -91,7 +91,7 @@ function groupBlockHtml(title, subtext, renderRows, trueCount) {
 async function fetchActiveCodes() {
   const url = `${SUPABASE_URL}/rest/v1/promo_codes` +
     `?select=winery_name,code,discount_amount,discount_type,description,region,country,is_featured,expiry_date,offer_type` +
-    `&is_active=eq.true&order=is_featured.desc,winery_name.asc&limit=${FETCH_LIMIT}`;
+    `&is_active=eq.true&order=is_featured.desc,winery_name.asc,id.asc&limit=${FETCH_LIMIT}`;
   const res = await fetch(url, {
     headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` },
   });
