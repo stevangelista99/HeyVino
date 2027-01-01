@@ -23,13 +23,13 @@ jobs:
       HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
     steps:
       - name: Check out main
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           ref: main
           fetch-depth: 20
 
       - name: Set up Node 20
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: '20'
 
@@ -43,7 +43,7 @@ jobs:
         run: |
           old=$(git show HEAD:sitemap.xml | grep -c 'winery.html?slug=' || true)
           new=$(grep -c 'winery.html?slug=' sitemap.xml || true)
-          cards=$(grep -c 'class="prerender-card"' index.html || true)
+          cards=$(grep -oE '<div class="card( featured)?"' index.html | wc -l)
           echo "Winery URLs in sitemap: $old -> $new | prerendered cards: $cards"
           if [ "$new" -lt 500 ]; then
             echo "::error::Sitemap has only $new winery URLs (expected 700+). Not publishing."; exit 1
